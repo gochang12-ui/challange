@@ -10034,8 +10034,14 @@ function mcShelfDay(rows){   // rows: mc_shelf 행 배열(같은 점포·같은 
   var full=rows.filter(function(r){ return mcShJ(r).view==='전경'; });
   var combo=rows.filter(function(r){ var c=mcShJ(r).combo; return c&&typeof c==='object'; });
   var pick=function(L){ return L.slice().sort(function(a,b){ return mcShGroups(b)-mcShGroups(a)||mcShBoxN(b)-mcShBoxN(a); })[0]; };
+  // (cs43) 메인 사진: 아침 분석 judge.rep(매대 전체를 가장 넓게 보여주는 사진) → 전경 → 자사 비중이 점포 M/S에 가장 가까운 사진(±15%p) → 자사 비중 최고
+  var _ow=function(r){ return mcShelfNum(r.own)+mcShelfNum(r.reg); };
+  var near=function(L,own){ var c=L.filter(function(r){ return mcShJ(r).view!=='부분'; }); if(!c.length) c=L;
+    var b=c.slice().sort(function(x,y){ return Math.abs(_ow(x)-own)-Math.abs(_ow(y)-own)||mcShBoxN(y)-mcShBoxN(x); })[0];
+    if(b&&Math.abs(_ow(b)-own)<=15) return b;
+    return c.slice().sort(function(x,y){ return _ow(y)-_ow(x)||mcShBoxN(y)-mcShBoxN(x); })[0]; };
   if(full.length){ rep=pick(full); MC_SHELF_GROUPS.forEach(function(g){ vals[g.k]=mcShelfNum(rep[g.k]); }); basis=rows.length>1?'전경 사진 기준':''; }
-  else if(combo.length){ var c=mcShJ(combo[0]).combo; MC_SHELF_GROUPS.forEach(function(g){ vals[g.k]=Math.round(mcShelfNum(c[g.k])*10)/10; }); rep=pick(rows); basis='사진 '+(c.n||combo.length)+'장 합산'+(c.est?'(추정)':''); }
+  else if(combo.length){ var c=mcShJ(combo[0]).combo; MC_SHELF_GROUPS.forEach(function(g){ vals[g.k]=Math.round(mcShelfNum(c[g.k])*10)/10; }); rep=near(rows,vals.own||0); basis='사진 '+(c.n||combo.length)+'장 합산'+(c.est?'(추정)':''); }
   else {
     var use=rows.filter(function(r){ return mcShJ(r).view!=='부분'; }); if(!use.length) use=rows;
     rep=pick(rows);
@@ -10044,7 +10050,9 @@ function mcShelfDay(rows){   // rows: mc_shelf 행 배열(같은 점포·같은 
     MC_SHELF_GROUPS.forEach(function(g){ vals[g.k]=Math.round(vals[g.k]/wsum*10)/10; });
     var hasU=use.some(function(r){ return Number(mcShJ(r).units)>0; });
     basis=use.length>1?'사진 '+use.length+'장 '+(hasU?'합산(추정)':'평균'):'';
+    rep=near(rows,vals.own||0);
   }
+  var _rf=rows.filter(function(r){ var v=mcShJ(r).rep; return v===true||v==='true'; }); if(_rf.length) rep=_rf[0];
   vals.own_total=Math.round((vals.own||0)*10)/10;
   return {vals:vals, basis:basis, rep:rep, n:rows.length};
 }
@@ -10067,12 +10075,12 @@ function mcBuildAIJudge(map){
     if(!j||typeof j!=='object'||!Object.keys(j).length) return;
     var t=r.type==='cold'?'cold':'main', d=String(r.date||'').slice(0,10);
     var o=out[r.storeId]=out[r.storeId]||{};
-    if(!o[t]||d>o[t].date){ o[t]={date:d,items:Object.assign({},j),fileId:r.fileId}; delete o[t].items.combo; delete o[t].items.units; }
+    if(!o[t]||d>o[t].date){ o[t]={date:d,items:Object.assign({},j),fileId:r.fileId}; delete o[t].items.combo; delete o[t].items.units; delete o[t].items.rep; }
     else if(d===o[t].date){   // 같은 날 사진 여러 장: 한 장이라도 O면 O (매대를 나눠 찍은 경우) — 단 그룹화·면적은 '부분' 사진으로 정하지 않음(cs42)
       var m=o[t].items;
       Object.keys(j).forEach(function(k){ var v=j[k];
         if((k==='group'||k==='area50')&&j.view==='부분'&&m.view&&m.view!=='부분') return;
-        if(k==='combo'||k==='units'||k==='view') return;
+        if(k==='combo'||k==='units'||k==='view'||k==='rep') return;
         if(v==='O'||v==='X'||v==='판독불가'){ if(m[k]!=='O') m[k]=(v==='O'||m[k]===undefined||m[k]==='판독불가')?v:m[k]; }
         else if(v&&k!=='memo'){ m[k]=m[k]?Array.from(new Set((m[k]+','+v).split(',').filter(Boolean))).join(','):v; }
       });
